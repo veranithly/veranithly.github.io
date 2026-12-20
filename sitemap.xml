@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- one <url> per article; keep in step with index.html -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://veranithly.github.io/cellular-iot/</loc></url>
+  <url><loc>https://veranithly.github.io/</loc></url>
+</urlset>
