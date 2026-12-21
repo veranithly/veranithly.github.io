@@ -434,10 +434,21 @@ function gcEvent(name) { try { if (window.goatcounter && window.goatcounter.coun
   const short = () => [...sel.options].forEach(o => { o.textContent = o.selected ? `${flag(o.value)} +${o.dataset.dial}` : `${flag(o.value)} ${o.title} (+${o.dataset.dial})`; });
   sel.addEventListener("change", short); sel.addEventListener("focus", () => [...sel.options].forEach(o => o.textContent = `${flag(o.value)} ${o.title} (+${o.dataset.dial})`));
   sel.addEventListener("blur", short); short();
-  const open = e => { if (e) e.preventDefault(); status.textContent = ""; gcEvent("contact-open"); dlg.showModal(); form.elements.name.focus(); };
+  // Password managers (Dashlane...) only analyse fields when they are added to the page, not when a
+  // hidden dialog becomes visible. So the dialog is taken out of the page here and inserted again,
+  // already open, each time it is opened. It is opened with show(), not showModal(): a modal dialog
+  // lives in the top layer and makes the rest of the page inert, which can hide the autofill menus
+  // that extensions inject. The backdrop is a plain element below the dialog instead.
+  const backdrop = document.createElement("div"); backdrop.className = "contact-backdrop";
+  const open = e => { if (e) e.preventDefault(); status.textContent = ""; gcEvent("contact-open");
+    document.documentElement.classList.add("contact-open"); dlg.open = true; document.body.append(backdrop, dlg);
+    form.elements.name.focus(); };
   document.querySelectorAll('a[href="#contact"], [data-contact]').forEach(a => a.addEventListener("click", open));
   document.getElementById("contact-cancel").addEventListener("click", () => dlg.close());
-  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+  backdrop.addEventListener("click", () => dlg.close());
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && dlg.open) dlg.close(); });
+  dlg.addEventListener("close", () => { backdrop.remove(); dlg.remove(); document.documentElement.classList.remove("contact-open"); });
+  dlg.remove();
   const shownText = () => secret.scope && secret.scope !== "all"
     ? `Showing the ${secret.scope} modules; the others stay anonymized.` : "Showing the real module names.";
   form.addEventListener("submit", async e => {

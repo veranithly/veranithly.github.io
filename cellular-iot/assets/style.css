@@ -204,7 +204,9 @@ table.makers td { vertical-align: middle; padding-top: 10px; padding-bottom: 10p
 
 /* contact form (modal) */
 dialog.contact { border: 1px solid var(--rule); border-radius: 12px; padding: 0; width: min(520px, calc(100vw - 32px)); background: var(--bg); color: var(--ink); }
-dialog.contact::backdrop { background: rgba(0, 0, 0, 0.45); }
+dialog.contact[open] { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100vh - 32px); overflow: auto; z-index: 1001; }
+.contact-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 1000; }
+html.contact-open { overflow: hidden; }
 dialog.contact form { padding: 20px 22px 18px; display: grid; gap: 12px; }
 dialog.contact h2 { margin: 0; padding: 0; border: 0; font-size: 1.3rem; }
 dialog.contact .row label { align-content: start; }
