@@ -12,9 +12,14 @@
     if (!tip) { tip = document.createElement("div"); tip.className = "tip"; document.body.appendChild(tip); }
     tip.innerHTML = html; tip.style.display = "block";
     const x = Math.min(evt.clientX + 12, window.innerWidth - tip.offsetWidth - 8);
-    tip.style.left = x + "px"; tip.style.top = (evt.clientY + 12) + "px";
+    const y = evt.clientY + 12 + tip.offsetHeight > window.innerHeight - 8 ? Math.max(evt.clientY - tip.offsetHeight - 12, 8) : evt.clientY + 12;
+    tip.style.left = Math.max(x, 8) + "px"; tip.style.top = y + "px";
   }
   function hideTip() { if (tip) tip.style.display = "none"; }
+  // On a phone there is no "mouse leaves the chart": a tap outside the chart, or scrolling, closes the tooltip.
+  function hideAllTips() { hideTip(); document.querySelectorAll("figure.chart .cross").forEach(c => c.setAttribute("visibility", "hidden")); }
+  document.addEventListener("pointerdown", e => { if (!e.target.closest || !e.target.closest("figure.chart svg")) hideAllTips(); }, { passive: true });
+  window.addEventListener("scroll", hideAllTips, { passive: true });
 
   // Horizontal stacked bars: one bar per module, one segment per step, sorted by total.
   function stacked(fig, data) {
@@ -33,13 +38,18 @@
     const mods = data.modules.map(m => ({ m, total: steps.reduce((a, s) => a + (m.steps[s.key] || 0), 0) }))
       .sort((a, b) => a.total - b.total);
     const max = Math.max(...mods.map(x => x.total));
-    const W = Math.max(body.clientWidth || 700, 300), labelW = W < 500 ? 92 : 120, totalW = 56, barH = 22, gap = 14, top = 4;
+    const W = Math.max(body.clientWidth || 700, 300), totalW = 56;
+    // label column as wide as the longest module name (measured), so that nothing is cut on a phone
+    const probe = el("svg", { width: 0, height: 0, style: "position:absolute" }, body), pt = el("text", { class: "label" }, probe);
+    const labelW = Math.ceil(Math.max(...mods.map(x => { pt.textContent = x.m.name; return pt.getComputedTextLength(); }))) + 14;
+    body.removeChild(probe);
+    const barH = 22, gap = 14, top = 4;
     const plotW = W - labelW - totalW;
     const H = top + mods.length * (barH + gap) + 18;
     const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
       "aria-label": fig.querySelector("figcaption").textContent }, body);
     const scale = v => (v / max) * plotW;
-    const tick = max > 200 ? 50 : max > 80 ? 20 : 10;
+    const tick = (max > 200 ? 50 : max > 80 ? 20 : 10) * (plotW < 260 ? 2 : 1);   // fewer ticks on a phone
     for (let t = 0; t <= max; t += tick) {
       const x = labelW + scale(t);
       el("line", { x1: x, x2: x, y1: top - 2, y2: H - 16, class: "grid" }, svg);
@@ -55,8 +65,9 @@
         const x0 = labelW + scale(acc), w = Math.max(scale(v) - 2, 0.5);
         const r = el("rect", { x: x0, y, width: w, height: barH, rx: 2, fill: `var(--s${i + 1})` }, svg);
         const pct = Math.round((v / x.total) * 100);
-        r.addEventListener("mousemove", e => showTip(e, `<b>${x.m.name}</b><br>${s.label}: ${v.toFixed(1)} µAh (${pct} %)`));
-        r.addEventListener("mouseleave", hideTip);
+        const show = e => showTip(e, `<b>${x.m.name}</b><br>${s.label}: ${v.toFixed(1)} µAh (${pct} %)`);
+        r.addEventListener("mousemove", show); r.addEventListener("click", show);   // click = tap on a phone
+        r.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hideTip(); });
         acc += v;
       });
       el("text", { x: labelW + scale(x.total) + 6, y: y + barH / 2 + 4, class: "total" }, svg).textContent = x.total.toFixed(0);
@@ -122,7 +133,7 @@
       // hover
       const cross = el("line", { y1: stepH, y2: H - gapB, class: "cross", visibility: "hidden" }, svg);
       const hit = el("rect", { x: left, y: 0, width: plotW, height: H - gapB, fill: "transparent" }, svg);
-      hit.addEventListener("mousemove", e => {
+      const onMove = e => {
         const box = svg.getBoundingClientRect();
         const s = ((e.clientX - box.left) * (W / box.width) - left) / plotW * dur;
         const i = Math.round(s * 1000 / tr.bin_ms);
@@ -134,8 +145,9 @@
         showTip(e, `<b>${m.name}</b> · ${s.toFixed(2)} s<br>${v == null ? "-" : fmtA(v)} (10 ms mean)` +
           (st ? `<br>${(data.step_labels && data.step_labels[st.name]) || st.name}` : "") +
           (rr ? `<br>${rr.label || "RRC " + rr.state} (estimated)` : ""));
-      });
-      hit.addEventListener("mouseleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); });
+      };
+      hit.addEventListener("mousemove", onMove); hit.addEventListener("click", onMove);   // click = tap on a phone
+    hit.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { hideTip(); cross.setAttribute("visibility", "hidden"); } });
     });
   }
 
@@ -200,15 +212,16 @@
     });
     const cross = el("line", { y1: T, y2: H - B, class: "cross", visibility: "hidden" }, svg);
     const hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" }, svg);
-    hit.addEventListener("mousemove", e => {
+    const onMove = e => {
       const box = svg.getBoundingClientRect(), x = (e.clientX - box.left) * W / box.width;
       const iv = IV_MIN * Math.pow(IV_MAX / IV_MIN, Math.min(Math.max((x - L) / (W - L - R), 0), 1));
       cross.setAttribute("x1", X(iv)); cross.setAttribute("x2", X(iv)); cross.setAttribute("visibility", "visible");
       const rows = runs.map(m => ({ m, ua: avgUa(m.life, m.strategy, iv) })).sort((a, b) => a.ua - b.ua);
       showTip(e, `<b>${AX.tip} ${fmtIv(iv)}</b><br>` + rows.map(o =>
         `<span class="key${dash(o.m) ? " dash" : ""}" style="border-color:${col(o.m.module)}"></span>${o.m.name}: ${fmtLife(lifeY(o.ua))} <span class="muted">(${o.ua < 10 ? o.ua.toFixed(1) : Math.round(o.ua)} µA avg)</span>`).join("<br>"));
-    });
-    hit.addEventListener("mouseleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); });
+    };
+    hit.addEventListener("mousemove", onMove); hit.addEventListener("click", onMove);   // click = tap on a phone
+    hit.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { hideTip(); cross.setAttribute("visibility", "hidden"); } });
     const leg = document.createElement("div");
     leg.className = "legend";
     leg.innerHTML = mods.map(m => `<span><span class="key" style="border-color:${col(m)}"></span>${m}</span>`).join("") +
@@ -455,3 +468,8 @@
     } else status.textContent = "The form is not connected yet (draft).";
   });
 })();
+
+// Links to other sites open in a new tab (links inside the page, e.g. #contact, stay in place).
+document.querySelectorAll('a[href^="http"]').forEach(a => {
+  if (a.host !== location.host) { a.target = "_blank"; a.rel = "noopener"; }
+});
