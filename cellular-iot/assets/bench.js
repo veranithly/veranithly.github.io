@@ -18,7 +18,10 @@
   function hideTip() { if (tip) tip.style.display = "none"; }
   // On a phone there is no "mouse leaves the chart": a tap outside the chart, or scrolling, closes the tooltip.
   function hideAllTips() { hideTip(); document.querySelectorAll("figure.chart .cross").forEach(c => c.setAttribute("visibility", "hidden")); }
-  document.addEventListener("pointerdown", e => { if (!e.target.closest || !e.target.closest("figure.chart svg")) hideAllTips(); }, { passive: true });
+  const outside = e => { if (!e.target.closest || !e.target.closest("figure.chart svg")) hideAllTips(); };
+  document.addEventListener("pointerdown", outside, { passive: true });
+  document.addEventListener("touchstart", outside, { passive: true });   // older iOS Safari
+  window.addEventListener("touchmove", hideAllTips, { passive: true });
   window.addEventListener("scroll", hideAllTips, { passive: true });
 
   // Horizontal stacked bars: one bar per module, one segment per step, sorted by total.
