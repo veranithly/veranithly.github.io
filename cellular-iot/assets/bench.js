@@ -1,4 +1,6 @@
 // Bench selector + charts. No dependency: the charts are drawn as inline SVG.
+// GoatCounter events (no-op when the counter is not loaded: drafts, local preview, blockers)
+function gcEvent(name) { try { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: name, title: name, event: true }); } catch (e) {} }
 (function () {
   const SVGNS = "http://www.w3.org/2000/svg";
   const el = (name, attrs, parent) => {
@@ -256,7 +258,7 @@
   document.querySelectorAll("details.bench-details").forEach(d => d.addEventListener("toggle", () => { if (d.open) drawVisible(); }));
   let rt;
   window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawVisible, 150); });
-  document.querySelectorAll(".bench-tab").forEach(b => b.addEventListener("click", () => select(b.dataset.bench, true)));
+  document.querySelectorAll(".bench-tab").forEach(b => b.addEventListener("click", () => { select(b.dataset.bench, true); gcEvent("bench-" + b.dataset.bench); }));
   const m = location.hash.match(/^#bench-(.+)$/);
   if (m && document.getElementById("bench-" + m[1])) select(m[1], false); else drawVisible();
 })();
@@ -432,7 +434,7 @@
   const short = () => [...sel.options].forEach(o => { o.textContent = o.selected ? `${flag(o.value)} +${o.dataset.dial}` : `${flag(o.value)} ${o.title} (+${o.dataset.dial})`; });
   sel.addEventListener("change", short); sel.addEventListener("focus", () => [...sel.options].forEach(o => o.textContent = `${flag(o.value)} ${o.title} (+${o.dataset.dial})`));
   sel.addEventListener("blur", short); short();
-  const open = e => { if (e) e.preventDefault(); status.textContent = ""; dlg.showModal(); form.elements.name.focus(); };
+  const open = e => { if (e) e.preventDefault(); status.textContent = ""; gcEvent("contact-open"); dlg.showModal(); form.elements.name.focus(); };
   document.querySelectorAll('a[href="#contact"], [data-contact]').forEach(a => a.addEventListener("click", open));
   document.getElementById("contact-cancel").addEventListener("click", () => dlg.close());
   dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
@@ -461,6 +463,7 @@
                                           body: JSON.stringify(Object.assign({ _subject: "Cellular IoT notes: message from " + data.name, _replyto: data.email }, data)) });
         if (!r.ok) throw new Error(r.status);
         status.textContent = "Thanks, your message is on its way. I'll reply by email.";
+        gcEvent("contact-sent");
         form.querySelector('button[type="submit"]').disabled = true;
         setTimeout(() => { dlg.close(); form.reset(); form.querySelector('button[type="submit"]').disabled = false; }, 2500);
       } catch (err) { status.textContent = "Sorry, it could not be sent. Please try again later."; }
